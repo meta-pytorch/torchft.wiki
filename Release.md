@@ -43,11 +43,12 @@ git switch main
 git pull --ff-only
 test "$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)" = "$VERSION"
 test -z "$(git status --porcelain)"
+test ! -e dist
 docker build --progress=plain -t torchft-maturin .
+docker run --rm -v "$(pwd):/io" -t torchft-maturin sdist --out dist
 for python in 3.9 3.10 3.11 3.12 3.13; do
   docker run --rm -v "$(pwd):/io" -t torchft-maturin build --release --out dist --interpreter "$python"
 done
-docker run --rm -v "$(pwd):/io" -t torchft-maturin sdist --out dist
 uvx --python 3.13 --from twine twine check --strict dist/*
 ```
 
