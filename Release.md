@@ -61,9 +61,9 @@ unzip -p "dist/torchft-${VERSION}-cp312-"*.whl "torchft-${VERSION}.dist-info/MET
 ## Publish
 
 ```bash
-uvx --python 3.13 --from twine twine upload --skip-existing dist/*
-git tag -s "v$VERSION" -m "torchft $VERSION"
+git tag -a "v$VERSION" -m "torchft $VERSION"
 git push origin "v$VERSION"
+uvx --python 3.13 --from twine twine upload --skip-existing dist/*
 gh release create "v$VERSION" dist/* --repo meta-pytorch/torchft --generate-notes --verify-tag --title "torchft $VERSION"
 ```
 
