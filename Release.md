@@ -17,8 +17,9 @@ Never reuse the nightly token for stable releases or print a token in shell hist
 1. Confirm `main` is current and required CI is green.
 2. Choose the next [PEP 440](https://packaging.python.org/en/latest/specifications/version-specifiers/) version. Use semantic versioning: patch for compatible fixes, minor for new or breaking pre-1.0 behavior, and major after 1.0.
 3. Update the version in `Cargo.toml`.
-4. If dependency support changed, update `requires-python` in `pyproject.toml`.
-5. Open and merge a release PR. Its test plan must include unit tests, Rust tests, lint, package build, and `twine check`.
+4. If dependency support changed, update `requires-python` in `pyproject.toml` and keep the Python versions in the build loop below and in `.github/workflows/nightly.yaml` in sync with it.
+5. Write release notes for breaking changes since the last tag (removed APIs, lighthouse/manager compatibility, dropped Python versions, renamed log fields). `--generate-notes` lists only PR titles.
+6. Open and merge a release PR. Its test plan must include unit tests, Rust tests, lint, package build, and `twine check`.
 
 Before merging, verify locally:
 
@@ -38,7 +39,7 @@ uvx --python 3.13 --from twine twine check --strict dist/*
 After the release PR is on `main`, use a clean checkout of that commit:
 
 ```bash
-VERSION=0.2.0
+VERSION=0.3.0  # release version
 git switch main
 git pull --ff-only
 test "$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)" = "$VERSION"
@@ -46,7 +47,7 @@ test -z "$(git status --porcelain)"
 test ! -e dist
 docker build --progress=plain -t torchft-maturin .
 docker run --rm -v "$(pwd):/io" -t torchft-maturin sdist --out dist
-for python in 3.9 3.10 3.11 3.12 3.13; do
+for python in 3.10 3.11 3.12 3.13; do
   docker run --rm -v "$(pwd):/io" -t torchft-maturin build --release --out dist --interpreter "$python"
 done
 uvx --python 3.13 --from twine twine check --strict dist/*
@@ -65,10 +66,10 @@ unzip -p "dist/torchft-${VERSION}-cp312-"*.whl "torchft-${VERSION}.dist-info/MET
 git tag -a "v$VERSION" -m "torchft $VERSION"
 git push origin "v$VERSION"
 uvx --python 3.13 --from twine twine upload --skip-existing dist/*
-gh release create "v$VERSION" dist/* --repo meta-pytorch/torchft --generate-notes --verify-tag --title "torchft $VERSION"
+gh release create "v$VERSION" dist/* --repo meta-pytorch/torchft --notes-file release-notes.md --generate-notes --verify-tag --title "torchft $VERSION"
 ```
 
-`--skip-existing` makes an upload retry safe after a partial failure. Never reuse a version for changed files.
+`release-notes.md` holds the breaking-change notes from Prepare; `gh` puts it above the generated notes. `--skip-existing` makes an upload retry safe after a partial failure. Never reuse a version for changed files.
 
 ## Verify
 
@@ -76,7 +77,7 @@ gh release create "v$VERSION" dist/* --repo meta-pytorch/torchft --generate-note
 2. Install from PyPI in a clean environment:
 
    ```bash
-   VERSION=0.2.0
+   VERSION=0.3.0  # release version
    uv venv /tmp/torchft-release-check --python 3.12 --managed-python
    uv pip install --python /tmp/torchft-release-check/bin/python "torchft==$VERSION"
    uv run --no-project --python /tmp/torchft-release-check/bin/python python -c 'import torchft; print(torchft.__file__)'
