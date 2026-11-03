@@ -17,7 +17,13 @@ Never reuse the nightly token for stable releases or print a token in shell hist
 1. Confirm `main` is current and required CI is green.
 2. Choose the next [PEP 440](https://packaging.python.org/en/latest/specifications/version-specifiers/) version. Use semantic versioning: patch for compatible fixes, minor for new or breaking pre-1.0 behavior, and major after 1.0.
 3. Update the version in `Cargo.toml`.
-4. If dependency support changed, update `requires-python` in `pyproject.toml` and keep the Python versions in the build loop below and in `.github/workflows/nightly.yaml` in sync with it.
+4. Match torch's Python support. torchft must ship a wheel for every CPython version that the latest stable torch release ships wheels for, and must not drop a version that an older supported torch release still covers. List torch's versions with:
+
+   ```bash
+   curl -s https://pypi.org/pypi/torch/json | jq -r '.info.requires_python, (.urls[].filename | capture("-(?<t>cp3[0-9]+)-").t)' | sort -uV
+   ```
+
+   Keep `requires-python` in `pyproject.toml`, the build loop below and `.github/workflows/nightly.yaml` in sync with that list. New Python versions need a `pyo3` release that supports them; bump `pyo3` in `Cargo.toml` if the wheel build fails with "newer than PyO3's maximum supported version".
 5. Write release notes for breaking changes since the last tag (removed APIs, lighthouse/manager compatibility, dropped Python versions, renamed log fields). `--generate-notes` lists only PR titles.
 6. Open and merge a release PR. Its test plan must include unit tests, Rust tests, lint, package build, and `twine check`.
 
@@ -47,7 +53,7 @@ test -z "$(git status --porcelain)"
 test ! -e dist
 docker build --progress=plain -t torchft-maturin .
 docker run --rm -v "$(pwd):/io" -t torchft-maturin sdist --out dist
-for python in 3.10 3.11 3.12 3.13; do
+for python in 3.10 3.11 3.12 3.13 3.14 3.15; do
   docker run --rm -v "$(pwd):/io" -t torchft-maturin build --release --out dist --interpreter "$python"
 done
 uvx --python 3.13 --from twine twine check --strict dist/*
@@ -83,7 +89,7 @@ gh release create "v$VERSION" dist/* --repo meta-pytorch/torchft --notes-file re
    uv run --no-project --python /tmp/torchft-release-check/bin/python python -c 'import torchft; print(torchft.__file__)'
    ```
 
-3. Run `torchft_lighthouse --help` from that environment.
+3. Run `torchft_lighthouse --help` from that environment. Repeat steps 2–3 with the oldest and newest supported Python.
 4. Confirm the release notes and attached files match the PyPI version.
 
 ## Bad release
